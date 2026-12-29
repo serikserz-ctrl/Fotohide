@@ -104,7 +104,7 @@ class MainActivity : AppCompatActivity() {
         adapter = VaultAdapter(
             onOpen = { file -> openFile(file) },
             onExport = { file -> exportFile(file) },
-            onDelete = { file -> deleteFile(file) }
+            onDelete = { file -> confirmDeleteFile(file) }
         )
         rvFiles.adapter = adapter
     }
@@ -257,5 +257,76 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun deleteFile(file: File) {
+    private fun confirmDeleteFile(file: File) {
         AlertDialog.Builder(this)
+            .setTitle("Видалити назавжди?")
+            .setMessage("Файл буде стерто із сейфа без можливості відновлення.")
+            .setPositiveButton("Видалити") { _, _ ->
+                file.delete()
+                refreshList()
+            }
+            .setNegativeButton("Скасувати", null)
+            .show()
+    }
+
+    private fun clearTempFile() {
+        tempFile?.let {
+            if (it.exists()) it.delete()
+        }
+        tempFile = null
+    }
+
+    override fun onStop() {
+        super.onStop()
+        clearTempFile()
+    }
+
+    private fun getFileName(uri: Uri): String? {
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (cursor.moveToFirst() && nameIndex >= 0) {
+                return cursor.getString(nameIndex)
+            }
+        }
+        return null
+    }
+
+    private fun getDisplayName(file: File): String {
+        return file.name.substringAfter("___").removeSuffix(".enc")
+    }
+
+    inner class VaultAdapter(
+        private val onOpen: (File) -> Unit,
+        private val onExport: (File) -> Unit,
+        private val onDelete: (File) -> Unit
+    ) : RecyclerView.Adapter<VaultAdapter.ViewHolder>() {
+
+        private var items: List<File> = emptyList()
+
+        fun submitList(newItems: List<File>) {
+            items = newItems
+            notifyDataSetChanged()
+        }
+
+        inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+            val tvName: TextView = view.findViewById(R.id.tvFileName)
+            val btnExport: Button = view.findViewById(R.id.btnExport)
+            val btnDelete: Button = view.findViewById(R.id.btnDelete)
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+            val v = LayoutInflater.from(parent.context).inflate(R.layout.item_vault, parent, false)
+            return ViewHolder(v)
+        }
+
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+            val file = items[position]
+            holder.tvName.text = getDisplayName(file)
+            holder.itemView.setOnClickListener { onOpen(file) }
+            holder.btnExport.setOnClickListener { onExport(file) }
+            holder.btnDelete.setOnClickListener { onDelete(file) }
+        }
+
+        override fun getItemCount() = items.size
+    }
+}
