@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -19,6 +20,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.MediaController
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import android.widget.VideoView
@@ -65,48 +67,71 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_SECURE,
-            WindowManager.LayoutParams.FLAG_SECURE
-        )
-        setContentView(R.layout.activity_main)
 
-        layoutAuth = findViewById(R.id.layoutAuth)
-        layoutVault = findViewById(R.id.layoutVault)
-        layoutViewer = findViewById(R.id.layoutViewer)
-        tvAuthTitle = findViewById(R.id.tvAuthTitle)
-        etPassword = findViewById(R.id.etPassword)
-        progressBar = findViewById(R.id.progressBar)
-        ivPreview = findViewById(R.id.ivPreview)
-        vvPreview = findViewById(R.id.vvPreview)
-
-        val savedHash = prefs.getString("pwd_hash", null)
-        tvAuthTitle.text = if (savedHash == null) "Створіть пароль сейфа" else "Введіть пароль сейфа"
-
-        findViewById<Button>(R.id.btnUnlock).setOnClickListener {
-            handleAuth(savedHash)
+        Thread.setDefaultUncaughtExceptionHandler { _, throwable ->
+            val err = Log.getStackTraceString(throwable)
+            runOnUiThread {
+                val tv = TextView(this).apply {
+                    text = err
+                    setPadding(32, 32, 32, 32)
+                    setTextIsSelectable(true)
+                }
+                val scroll = ScrollView(this).apply { addView(tv) }
+                setContentView(scroll)
+            }
         }
 
-        findViewById<Button>(R.id.btnAddMedia).setOnClickListener {
-            pickMediaLauncher.launch(arrayOf("image/*", "video/*"))
-        }
+        try {
+            window.setFlags(
+                WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_SECURE
+            )
+            setContentView(R.layout.activity_main)
 
-        findViewById<Button>(R.id.btnLock).setOnClickListener {
-            lockVault()
-        }
+            layoutAuth = findViewById(R.id.layoutAuth)
+            layoutVault = findViewById(R.id.layoutVault)
+            layoutViewer = findViewById(R.id.layoutViewer)
+            tvAuthTitle = findViewById(R.id.tvAuthTitle)
+            etPassword = findViewById(R.id.etPassword)
+            progressBar = findViewById(R.id.progressBar)
+            ivPreview = findViewById(R.id.ivPreview)
+            vvPreview = findViewById(R.id.vvPreview)
 
-        findViewById<Button>(R.id.btnCloseViewer).setOnClickListener {
-            closeViewer()
-        }
+            val savedHash = prefs.getString("pwd_hash", null)
+            tvAuthTitle.text = if (savedHash == null) "Створіть пароль сейфа" else "Введіть пароль сейфа"
 
-        val rvFiles = findViewById<RecyclerView>(R.id.rvFiles)
-        rvFiles.layoutManager = LinearLayoutManager(this)
-        adapter = VaultAdapter(
-            onOpen = { file -> openFile(file) },
-            onExport = { file -> exportFile(file) },
-            onDelete = { file -> confirmDeleteFile(file) }
-        )
-        rvFiles.adapter = adapter
+            findViewById<Button>(R.id.btnUnlock).setOnClickListener {
+                handleAuth(savedHash)
+            }
+
+            findViewById<Button>(R.id.btnAddMedia).setOnClickListener {
+                pickMediaLauncher.launch(arrayOf("image/*", "video/*"))
+            }
+
+            findViewById<Button>(R.id.btnLock).setOnClickListener {
+                lockVault()
+            }
+
+            findViewById<Button>(R.id.btnCloseViewer).setOnClickListener {
+                closeViewer()
+            }
+
+            val rvFiles = findViewById<RecyclerView>(R.id.rvFiles)
+            rvFiles.layoutManager = LinearLayoutManager(this)
+            adapter = VaultAdapter(
+                onOpen = { file -> openFile(file) },
+                onExport = { file -> exportFile(file) },
+                onDelete = { file -> confirmDeleteFile(file) }
+            )
+            rvFiles.adapter = adapter
+        } catch (e: Exception) {
+            val tv = TextView(this).apply {
+                text = Log.getStackTraceString(e)
+                setPadding(32, 32, 32, 32)
+                setTextIsSelectable(true)
+            }
+            setContentView(ScrollView(this).apply { addView(tv) })
+        }
     }
 
     private fun handleAuth(savedHash: String?) {
@@ -237,96 +262,3 @@ class MainActivity : AppCompatActivity() {
                             CryptoManager.decryptFileToStream(file, out, currentPassword)
                         }
                     }
-                } else {
-                    val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                    val outFile = File(downloads, originalName)
-                    outFile.outputStream().use { out ->
-                        CryptoManager.decryptFileToStream(file, out, currentPassword)
-                    }
-                }
-                withContext(Dispatchers.Main) {
-                    progressBar.visibility = View.GONE
-                    Toast.makeText(this@MainActivity, "Збережено в папку Завантаження", Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    progressBar.visibility = View.GONE
-                    Toast.makeText(this@MainActivity, "Помилка: ${e.message}", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
-
-    private fun confirmDeleteFile(file: File) {
-        AlertDialog.Builder(this)
-            .setTitle("Видалити назавжди?")
-            .setMessage("Файл буде стерто із сейфа без можливості відновлення.")
-            .setPositiveButton("Видалити") { _, _ ->
-                file.delete()
-                refreshList()
-            }
-            .setNegativeButton("Скасувати", null)
-            .show()
-    }
-
-    private fun clearTempFile() {
-        tempFile?.let {
-            if (it.exists()) it.delete()
-        }
-        tempFile = null
-    }
-
-    override fun onStop() {
-        super.onStop()
-        clearTempFile()
-    }
-
-    private fun getFileName(uri: Uri): String? {
-        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-            val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (cursor.moveToFirst() && nameIndex >= 0) {
-                return cursor.getString(nameIndex)
-            }
-        }
-        return null
-    }
-
-    private fun getDisplayName(file: File): String {
-        return file.name.substringAfter("___").removeSuffix(".enc")
-    }
-
-    inner class VaultAdapter(
-        private val onOpen: (File) -> Unit,
-        private val onExport: (File) -> Unit,
-        private val onDelete: (File) -> Unit
-    ) : RecyclerView.Adapter<VaultAdapter.ViewHolder>() {
-
-        private var items: List<File> = emptyList()
-
-        fun submitList(newItems: List<File>) {
-            items = newItems
-            notifyDataSetChanged()
-        }
-
-        inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-            val tvName: TextView = view.findViewById(R.id.tvFileName)
-            val btnExport: Button = view.findViewById(R.id.btnExport)
-            val btnDelete: Button = view.findViewById(R.id.btnDelete)
-        }
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-            val v = LayoutInflater.from(parent.context).inflate(R.layout.item_vault, parent, false)
-            return ViewHolder(v)
-        }
-
-        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-            val file = items[position]
-            holder.tvName.text = getDisplayName(file)
-            holder.itemView.setOnClickListener { onOpen(file) }
-            holder.btnExport.setOnClickListener { onExport(file) }
-            holder.btnDelete.setOnClickListener { onDelete(file) }
-        }
-
-        override fun getItemCount() = items.size
-    }
-}
