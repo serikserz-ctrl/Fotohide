@@ -1,4 +1,3 @@
-
 package com.example.privatesafe
 
 import android.content.ContentValues
@@ -13,7 +12,16 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.*
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.MediaController
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
+import android.widget.VideoView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -57,7 +65,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Заборона скріншотів і показу вмісту в меню недавніх програм
         window.setFlags(
             WindowManager.LayoutParams.FLAG_SECURE,
             WindowManager.LayoutParams.FLAG_SECURE
@@ -95,9 +102,9 @@ class MainActivity : AppCompatActivity() {
         val rvFiles = findViewById<RecyclerView>(R.id.rvFiles)
         rvFiles.layoutManager = LinearLayoutManager(this)
         adapter = VaultAdapter(
-            onOpen = { openFile(it) },
-            onExport = { exportFile(it) },
-            onDelete = { deleteFile(it) }
+            onOpen = { file -> openFile(file) },
+            onExport = { file -> exportFile(file) },
+            onDelete = { file -> deleteFile(file) }
         )
         rvFiles.adapter = adapter
     }
@@ -252,6 +259,3 @@ class MainActivity : AppCompatActivity() {
 
     private fun deleteFile(file: File) {
         AlertDialog.Builder(this)
-            .setTitle("Видалити назавжди?")
-            .setMessage("Файл буде стерто із сейфа без можливості відновлення.")
-            .setPositiveButton("Видалити") { _, _ ->
