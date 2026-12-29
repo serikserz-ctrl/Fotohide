@@ -4,7 +4,7 @@
     <application
         android:allowBackup="false"
         android:label="Приватний Сейф"
-        android:theme="@style/Theme.Material3.DayNight.NoActionBar">
+        android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
 
         <activity
             android:name=".MainActivity"
